@@ -1,0 +1,252 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+# Деплой на VPS. Подключён в корневой Taskfile как deploy:, задачи выполняются из корня репозитория.
+# DOMAIN и EMAIL из окружения и аргументов Task имеют приоритет над deploy/.env.
+
+version: '3'
+
+vars:
+  DEPLOY_BASH:
+    sh: |
+      if [ "{{OS}}" = windows ] && [ -f "$ProgramFiles/Git/bin/bash.exe" ]; then
+        echo "$ProgramFiles/Git/bin/bash.exe"
+      else
+        echo bash
+      fi
+  DEPLOY_SCRIPT: 'bash ./deploy/scripts/deploy.sh'
+  # Не экспортируем пароль БД и настройки Compose во все задачи проекта.
+  DEPLOY_SETTINGS:
+    sh: |
+      if [ -f ./deploy/.env ] && [ -r ./deploy/.env ]; then
+        while IFS='=' read -r key value || [ -n "$key" ]; do
+          case "$key" in
+            DOMAIN|EMAIL) printf '%s: %s\n' "$key" "$value" ;;
+          esac
+        done < ./deploy/.env
+      fi
+  DOMAIN: '{{.DOMAIN | default (fromYaml .DEPLOY_SETTINGS).DOMAIN | default "monitoring.nought.ru"}}'
+  EMAIL: '{{.EMAIL | default (fromYaml .DEPLOY_SETTINGS).EMAIL | default ""}}'
+  CERT: ./deploy/certbot/conf/live/{{.DOMAIN}}/fullchain.pem
+  NGINX_CONF: ./deploy/generated/monit-nginx.conf
+
+tasks:
+  default:
+    desc: deploy the prepared project on the VPS
+    aliases: [up]
+    env: &script-env
+      DOMAIN: '{{.DOMAIN}}'
+      EMAIL: '{{.EMAIL}}'
+      LOAD: '{{.LOAD | default "0"}}'
+      DEBUG: '{{.DEBUG | default "0"}}'
+      IMAGE_BASE_URL: '{{.IMAGE_BASE_URL | default ""}}'
+    cmds:
+      - '{{.DEPLOY_SCRIPT}} deploy'
+
+  setup:
+    desc: run setup with optional image downloads, without starting containers
+    env: *script-env
+    cmds:
+      - '{{.DEPLOY_SCRIPT}} setup'
+
+  update:
+    desc: update and start the VPS services (LOAD=1 to load images)
+    env: *script-env
+    cmds:
+      - '{{.DEPLOY_SCRIPT}} update'
+
+  full:
+    desc: prepare and deploy the project on the VPS for the first time
+    env: *script-env
+    cmds:
+      - '{{.DEPLOY_SCRIPT}} deploy-full'
+
+  check-env:
+    desc: validate deployment settings without creating or changing .env files
+    run: once
+    preconditions:
+      - sh: '{{regexMatch "^[A-Za-z0-9][A-Za-z0-9.-]*$" .DOMAIN}}'
+        msg: "DOMAIN must be a hostname without a scheme, port or path"
+    cmds:
+      - task: check-file
+        vars:
+          FILE: deploy/.env
+          KEYS: >-
+            POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB HOST_CREDS_PATH CONTAINER_CREDS_PATH
+            CONTAINER_CA_PATH CONTAINER_INT_CA_PATH CONTAINER_INT_KEY_PATH
+      - task: check-file
+        vars:
+          FILE: backend/services/core/.env
+          KEYS: >-
+            POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_SSL_MODE
+            CONTAINER_CA_PATH CONTAINER_INT_CA_PATH CONTAINER_INT_KEY_PATH
+            HTTP_SERVER_PORT GRPC_SERVER_PORT GRPC_ENROLLMENT_PORT
+      - task: check-file
+        vars:
+          FILE: backend/services/alerts/.env
+          KEYS: >-
+            POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_HOST POSTGRES_PORT
+            POSTGRES_SSL_MODE HTTP_SERVER_PORT
+      - task: check-cert-env
+        if: '{{or (eq (toString .PROD) "1") (eq (toString .PROD) "true")}}'
+
+  check-file:
+    internal: true
+    silent: true
+    preconditions:
+      - sh: 'test -f {{.FILE}} && test -r {{.FILE}} && test -s {{.FILE}}'
+        msg: 'Missing, empty or unreadable file: {{.FILE}}'
+    cmds:
+      - |
+        for key in {{.KEYS}}; do
+          found=
+          while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+              "$key"=*) value=${line#*=}; found=1 ;;
+              *) continue ;;
+            esac
+          done < {{.FILE}}
+          value=${value#"'"}
+          value=${value#'"'}
+          case "$value" in
+            ""|'"'|"'"|\#*) found= ;;
+          esac
+          if [ -z "$found" ]; then
+            echo "Missing or empty $key in {{.FILE}}" >&2
+            exit 1
+          fi
+          value=
+        done
+
+  check-cert-env:
+    internal: true
+    preconditions:
+      - sh: 'test -s {{.CERT | shellQuote}} || test -n {{.EMAIL | default "" | trim | shellQuote}}'
+        msg: "EMAIL is required to issue the first Let's Encrypt certificate"
+
+  config:
+    desc: set DOMAIN as server address in core config.yaml
+    env:
+      SERVER_ADDRESS: '{{.DOMAIN}}'
+    cmds:
+      - |
+        config=./backend/services/core/config.yaml
+        while IFS= read -r line || [ -n "$line" ]; do
+          case "$line" in
+            address:*) line="address: $SERVER_ADDRESS" ;;
+          esac
+          printf '%s\n' "$line"
+        done < "$config" > "$config.tmp"
+        mv "$config.tmp" "$config"
+
+  render-domain:
+    internal: true
+    env:
+      SERVER_ADDRESS: '{{.DOMAIN}}'
+    cmds:
+      - |
+        while IFS= read -r line || [ -n "$line" ]; do
+          printf '%s\n' "${line//monitoring.nought.ru/$SERVER_ADDRESS}"
+        done < {{.SOURCE}} > {{.TARGET}}
+
+  ca:
+    desc: generate root and intermediate CA for agents mTLS (once)
+    status:
+      - test -f ./backend/services/core/creds/intermediate-ca.crt
+    cmds:
+      - mkdir -p ./backend/services/core/creds
+      - task: :gen-root-ca
+      - task: :gen-intermedate-ca
+      - task: :copy-root-ca
+      - rm -f ./backend/services/core/creds/intermediate-ca.csr
+      - chmod 600 ./cert-config/root-ca.key ./backend/services/core/creds/intermediate-ca.key
+      - echo "root CA key is ./cert-config/root-ca.key — back it up"
+
+  panel:
+    internal: true
+    run: once
+    cmds:
+      - task: :web:install
+      - task: :web:build
+
+  assets:
+    desc: build web-panel and agent binaries
+    cmds:
+      - task: panel
+      - task: :build-agent
+        if: '{{ne (toString .LOAD) "1"}}'
+
+  load:
+    desc: load both backend images from local Docker archives
+    preconditions:
+      - sh: test -s ./monitoring-core.tar
+        msg: "Missing or empty archive: monitoring-core.tar"
+      - sh: test -s ./monitoring-alerts.tar
+        msg: "Missing or empty archive: monitoring-alerts.tar"
+    cmds:
+      - docker load -i ./monitoring-core.tar
+      - docker load -i ./monitoring-alerts.tar
+
+  nginx:
+    internal: true
+    cmds:
+      - task: cert
+      - task: prepare-nginx-tls
+      - task: nginx-try-up
+
+  nginx-try-up:
+    internal: true
+    cmds:
+      - task: :nginx-up
+        vars: {PROD: '1'}
+        if: 'test -z "$(docker ps -q -f name=^/nginx$ -f status=running)"'
+      - docker exec nginx nginx -t
+      - docker exec nginx nginx -s reload
+
+  copy-nginx-conf:
+    cmds:
+      - mkdir -p /conf
+      - cp {{.NGINX_CONF}} /conf/monit-nginx.conf
+
+  prepare-nginx-example:
+    desc: prepare example nginx conf
+    cmds:
+      - task: render-domain
+        vars: {SOURCE: ./deploy/nginx/example.nginx.conf, TARGET: '{{.NGINX_CONF}}'}
+      - task: copy-nginx-conf
+
+  prepare-nginx-tls:
+    desc: prepare main nginx conf with tls
+    cmds:
+      - task: render-domain
+        vars: {SOURCE: ./deploy/nginx/tls.nginx.conf, TARGET: '{{.NGINX_CONF}}'}
+      - task: copy-nginx-conf
+
+  prepare-nginx-cert:
+    desc: prepare main nginx conf with tls
+    cmds:
+      - cat ./deploy/nginx/cert.nginx.conf > {{.NGINX_CONF}}
+      - task: copy-nginx-conf
+
+  certbot:
+    desc: request letsencrypt cert for DOMAIN via certbot, EMAIL= required
+    preconditions:
+      - sh: 'test -n {{.EMAIL | trim | shellQuote}}'
+        msg: "EMAIL is required for Certbot"
+    cmds:
+      - '{{.NGINX_COMPOSE}} run --rm certbot certonly --webroot -w /var/www/certbot
+        -d {{.DOMAIN | shellQuote}} --email {{.EMAIL | shellQuote}} --agree-tos --no-eff-email -n'
+
+  renew-cert:
+    desc: renew Let's Encrypt certs and reload nginx (for cron)
+    cmds:
+      - '{{.NGINX_COMPOSE}} run --rm certbot renew -q'
+      - docker exec nginx nginx -s reload
+
+  cert:
+    desc: get Let's Encrypt cert for DOMAIN if missing
+    status:
+      - test -s {{.CERT | shellQuote}}
+    cmds:
+      - task: check-cert-env
+      - task: prepare-nginx-cert
+      - task: nginx-try-up
+      - task: certbot

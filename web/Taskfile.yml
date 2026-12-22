@@ -11,3 +11,13 @@ tasks:
   run:
     cmds:
       - npm run dev:web
+
+  install:
+    desc: install npm dependencies from lock file
+    cmds:
+      - npm ci --no-audit --no-fund
+
+  build:
+    desc: build web-panel into web/web-panel/dist
+    cmds:
+      - npm run build:web

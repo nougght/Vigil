@@ -21,6 +21,10 @@ bin/*
 
 .idea
 backend/services/core/docker/certbot/*
+deploy/certbot/
+deploy/generated/
+/monitoring-core.tar
+/monitoring-alerts.tar
 
 # use yaml spec
 *swagger.json

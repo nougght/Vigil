@@ -37,7 +37,7 @@ WORKDIR /app/core
 COPY --from=build /build/monit-core .
 COPY backend/services/core/config.yaml .
 COPY bin/agent.exe /app/bin/agent.exe
-COPY backend/services/core/creds/root-ca.crt /app/server/creds/root-ca.crt
+COPY backend/services/core/creds/root-ca.crt /app/core/creds/root-ca.crt
 ENTRYPOINT ["./monit-core"]
 
 
@@ -48,5 +48,5 @@ COPY --from=build-debug /build/monit-core .
 COPY --from=dlv /go/bin/dlv .
 COPY backend/services/core/config.yaml .
 COPY bin/agent.exe /app/bin/agent.exe
-COPY backend/services/core/creds/root-ca.crt /app/server/creds/root-ca.crt
+COPY backend/services/core/creds/root-ca.crt /app/core/creds/root-ca.crt
 ENTRYPOINT ["./dlv", "exec", "./monit-core", "--headless", "--listen=:40011", "--api-version=2", "--accept-multiclient", "--continue"]

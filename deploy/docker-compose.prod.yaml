@@ -1,0 +1,17 @@
+# Дополнения для VPS поверх docker-compose.yaml (task server-up PROD=true)
+services:
+  timescale:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:5433:5432"
+
+  monitoring-core:
+    restart: unless-stopped
+
+  monitoring-alerts:
+    restart: unless-stopped
+
+  nats:
+    ports: !override
+      - "127.0.0.1:4222:4222"
+      - "127.0.0.1:8222:8222"

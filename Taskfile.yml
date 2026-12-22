@@ -8,10 +8,69 @@ includes:
   web:
     taskfile: ./web/Taskfile.yml
     dir: ./web
+  deploy:
+    taskfile: ./deploy/Taskfile.yml
 
 vars:
+  CORE_CREDS: ./backend/services/core/creds
+  BACKEND_COMPOSE: docker compose --env-file ./deploy/.env -p monitoring-system -f ./deploy/docker-compose.yaml
+  NGINX_COMPOSE: docker compose -p nginx -f ./deploy/nginx-docker-compose.yaml
 
 tasks:
+  up:
+    desc: start backend and nginx (PROD=1 for VPS, DEBUG=1 for Delve, LOAD=1 for archives, BUILD=0 for existing images)
+    vars:
+      IS_PROD: '{{or (eq (toString .PROD) "1") (eq (toString .PROD) "true")}}'
+    cmds:
+      - task: deploy:check-env
+      - task: deploy:load
+        if: '{{eq (toString .LOAD) "1"}}'
+      - task: deploy:panel
+        if: '! {{.IS_PROD}} && test ! -s ./web/web-panel/dist/index.html'
+      - task: build-agent
+        if: '! {{.IS_PROD}} && {{ne (toString .LOAD) "1"}} && {{ne (toString .BUILD) "0"}} && test ! -s ./bin/agent.exe'
+      - task: server-up
+      - task: deploy:nginx
+        if: '{{.IS_PROD}}'
+      - task: nginx-up
+        if: '! {{.IS_PROD}}'
+
+  setup:
+    desc: prepare the initial configuration, CA, panel, agent and backend images
+    cmds:
+      - task: deploy:check-env
+      - task: deploy:config
+      - task: deploy:ca
+      - task: deploy:assets
+      - task: '{{ternary "deploy:load" "server-build" (eq (toString .LOAD) "1")}}'
+
+  update:
+    desc: rebuild the panel and start services from source or local archives (LOAD=1)
+    cmds:
+      - task: deploy:check-env
+      - task: deploy:assets
+      - task: up
+
+  deploy-setup:
+    desc: prepare the project for deployment (LOAD=1 downloads missing archives from IMAGE_BASE_URL)
+    cmds:
+      - task: deploy:setup
+
+  deploy-full:
+    desc: prepare and start the VPS services for the first time
+    cmds:
+      - task: deploy:full
+
+  deploy-update:
+    desc: update and start the VPS services (LOAD=1 refreshes archives if IMAGE_BASE_URL is set)
+    cmds:
+      - task: deploy:update
+
+  deploy-up:
+    desc: start the prepared VPS services
+    cmds:
+      - task: deploy:up
+
   lint:
     desc: lint go files in agent, server, shared
     cmds:
@@ -45,11 +104,12 @@ tasks:
   gen-swag-server:
     desc: generate swagger docs for server
     cmds:
-      - cd server && swag init -g cmd/main.go -o api --parseDependency --parseInternal
+      - cd backend/services/core && swag init -g cmd/main.go -o api --parseDependency --parseInternal
 
 
   build-agent:
     desc: build agent binaries for linux and windows, saves in bin/
+    run: once
     cmds:
       - cd agent && GOOS=linux GOARCH=amd64 go build -o ../bin/agent ./cmd
       - cd agent && GOOS=windows GOARCH=amd64 go build -o ../bin/agent.exe ./cmd
@@ -57,44 +117,45 @@ tasks:
   build-server-bin:
     desc: build server binary for current OS, saves in bin/
     cmds:
-      - go build -o bin/server{{exeExt}} ./server/cmd/
+      - go build -o bin/server{{exeExt}} ./backend/services/core/cmd/
 
 
   timescale-up:
     desc: start timescale db container
     cmds:
-      - docker compose --env-file ./server/.env -f ./deploy/docker-compose.yaml -p monitoring-system up -d --build timescale
+      - '{{.BACKEND_COMPOSE}} up -d --build timescale'
 
   server-build:
-    desc: build server docker image
+    desc: build both backend images
     cmds:
-      - docker compose --env-file ./deploy/.env -f ./deploy/docker-compose.yaml -p monitoring-system build
+      - '{{.BACKEND_COMPOSE}}{{if eq (toString .DEBUG) "1"}} -f ./deploy/docker-compose.debug.yaml{{end}} build'
 
   server-up:
-    desc: build and start server containers
+    desc: start server containers (PROD=1 for VPS, LOAD=1 for preloaded images)
     cmds:
-      - docker compose --env-file ./deploy/.env -f ./deploy/docker-compose.yaml -p monitoring-system up -d  --build
+      - docker network inspect proxy >/dev/null 2>&1 || docker network create proxy
+      - >-
+        {{.BACKEND_COMPOSE}}
+        {{if or (eq (toString .PROD) "1") (eq (toString .PROD) "true")}}-f ./deploy/docker-compose.prod.yaml{{end}}
+        {{if eq (toString .DEBUG) "1"}}-f ./deploy/docker-compose.debug.yaml{{end}}
+        up -d {{if or (eq (toString .LOAD) "1") (eq (toString .BUILD) "0")}}--no-build{{else}}--build{{end}} --remove-orphans
 
   server-dbg:
     desc: build and start server containers in debug mode
     cmds:
-      - docker compose --env-file ./deploy/.env -f ./deploy/docker-compose.yaml -f ./deploy/docker-compose.debug.yaml -p monitoring-system up -d  --build
+      - task: server-up
+        vars: {DEBUG: '1'}
 
   server-down:
     desc: stop and remove server containers
     cmds:
-      - docker compose --env-file ./deploy/.env  --file ./deploy/docker-compose.yaml  --project-name 'monitoring-system'  down
+      - '{{.BACKEND_COMPOSE}} down'
 
   nginx-up:
-    desc: build and start nginx container
+    desc: start nginx (PROD=1 for VPS)
     cmds:
-      - docker compose  -f ./deploy/nginx-docker-compose.yaml -p nginx up -d  --build nginx
-
-  certbot:
-    desc: request/renew letsencrypt cert for monitoring.nought.ru via certbot
-    cmds:
-      - cd deploy && docker compose exec certbot certbot certonly --webroot -w /var/www/certbot
-        -d monitoring.nought.ru --email you@example.com --agree-tos --no-eff-email -n
+      - docker network inspect proxy >/dev/null 2>&1 || docker network create proxy
+      - '{{.NGINX_COMPOSE}}{{if or (eq (toString .PROD) "1") (eq (toString .PROD) "true")}} -f ./deploy/nginx-docker-compose.prod.yaml{{end}} up -d nginx'
 
   run-agent:
     desc: run agent locally with go run
@@ -104,7 +165,7 @@ tasks:
   run-server:
     desc: run server locally with go run
     cmds:
-      - cd server && go run cmd/main.go
+      - cd backend/services/core && go run cmd/main.go
 
   gen-root-ca:
     desc: generate self-signed root CA key and cert
@@ -118,16 +179,22 @@ tasks:
     desc: generate intermediate CA key, CSR and cert signed by root CA
     cmds:
       # intermediate — CSR подписывается root
-      - openssl ecparam -genkey -name prime256v1 -noout -out ./server/creds/intermediate-ca.key
-      - openssl req -new -key ./server/creds/intermediate-ca.key -subj "/CN=Monitoring Intermediate CA" -out ./server/creds/intermediate-ca.csr
-      - openssl x509 -req -in ./server/creds/intermediate-ca.csr -CA ./cert-config/root-ca.crt -CAkey ./cert-config/root-ca.key
-        -CAcreateserial -days 1825 -extfile cert-config/int.cnf
-        -out ./server/creds/intermediate-ca.crt
+      - openssl ecparam -genkey -name prime256v1 -noout -out {{.CORE_CREDS}}/intermediate-ca.key
+      - openssl req -new -key {{.CORE_CREDS}}/intermediate-ca.key -subj "/CN=Monitoring Intermediate CA" -out {{.CORE_CREDS}}/intermediate-ca.csr
+      # SAN с доменом из DOMAIN
+      - task: deploy:render-domain
+        vars:
+          SOURCE: ./cert-config/int.cnf
+          TARGET: '{{.CORE_CREDS}}/int.cnf'
+      - openssl x509 -req -in {{.CORE_CREDS}}/intermediate-ca.csr -CA ./cert-config/root-ca.crt -CAkey ./cert-config/root-ca.key
+        -CAcreateserial -days 1825 -extfile {{.CORE_CREDS}}/int.cnf
+        -out {{.CORE_CREDS}}/intermediate-ca.crt
+      - rm {{.CORE_CREDS}}/int.cnf
 
   copy-root-ca:
-    desc: copy root CA cert into server/creds
+    desc: copy root CA cert into core creds
     cmds:
-      - cp ./cert-config/root-ca.crt ./server/creds/root-ca.crt
+      - cp ./cert-config/root-ca.crt {{.CORE_CREDS}}/root-ca.crt
 
   migrate-create:
     desc: Create new migration with NAME=
@@ -135,9 +202,9 @@ tasks:
       VALID_SERVICE: '{{or (eq .SERVICE "core") (eq .SERVICE "alerts")}}'
     preconditions:
       - sh: '[ -n "{{.NAME}}" ]'
-        msg: "migrate name is required, use `make migrate-create NAME=your_migration_name`"
+        msg: "migrate name is required, use `task migrate-create NAME=your_migration_name`"
       - sh: '[ -n "{{.SERVICE}}" ]'
-        msg: "migrate service is required, use `make migrate-create service=[core || alerts]`"
+        msg: "migrate service is required, use `task migrate-create SERVICE=[core || alerts]`"
       - sh: '{{.VALID_SERVICE}}'
         msg: "migrate service name unexpected"
     env:
@@ -152,11 +219,11 @@ tasks:
     desc: Force migrate with VERSION=
     preconditions:
       - sh: '[ -n "{{.VERSION}}" ]'
-        msg: "migrate version is required, use `make migrate-force MIGRATE_VERSION=your_migration_version`"
+        msg: "migrate version is required, use `task migrate-force VERSION=your_migration_version`"
     env:
-      NAME: '{{.VERSION}}'
+      VERSION: '{{.VERSION}}'
     cmds:
-      - migrate -database postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}?sslmode=disable -path server/internal/storage/timescale/migrations force ${MIGRATE_VERSION}
+      - migrate -database postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}?sslmode=disable -path backend/services/core/internal/storage/timescale/migrations force ${VERSION}
 
 
   gen-proto:
