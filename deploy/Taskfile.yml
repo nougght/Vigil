@@ -4,6 +4,11 @@
 
 version: '3'
 
+includes:
+  web:
+    taskfile: ../web/Taskfile.yml
+    dir: ../web
+
 vars:
   DEPLOY_BASH:
     sh: |
@@ -26,7 +31,7 @@ vars:
   DOMAIN: '{{.DOMAIN | default (fromYaml .DEPLOY_SETTINGS).DOMAIN | default "monitoring.nought.ru"}}'
   EMAIL: '{{.EMAIL | default (fromYaml .DEPLOY_SETTINGS).EMAIL | default ""}}'
   CERT: ./deploy/certbot/conf/live/{{.DOMAIN}}/fullchain.pem
-  NGINX_CONF: ./deploy/generated/monit-nginx.conf
+  NGINX_CONF: ./deploy/monit-nginx.conf
 
 tasks:
   default:
@@ -74,14 +79,14 @@ tasks:
             CONTAINER_CA_PATH CONTAINER_INT_CA_PATH CONTAINER_INT_KEY_PATH
       - task: check-file
         vars:
-          FILE: backend/services/core/.env
+          FILE: backend/core/.env
           KEYS: >-
             POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_SSL_MODE
             CONTAINER_CA_PATH CONTAINER_INT_CA_PATH CONTAINER_INT_KEY_PATH
             HTTP_SERVER_PORT GRPC_SERVER_PORT GRPC_ENROLLMENT_PORT
       - task: check-file
         vars:
-          FILE: backend/services/alerts/.env
+          FILE: backend/alerts/.env
           KEYS: >-
             POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_HOST POSTGRES_PORT
             POSTGRES_SSL_MODE HTTP_SERVER_PORT
@@ -128,7 +133,7 @@ tasks:
       SERVER_ADDRESS: '{{.DOMAIN}}'
     cmds:
       - |
-        config=./backend/services/core/config.yaml
+        config=./backend/core/config.yaml
         while IFS= read -r line || [ -n "$line" ]; do
           case "$line" in
             address:*) line="address: $SERVER_ADDRESS" ;;
@@ -150,22 +155,22 @@ tasks:
   ca:
     desc: generate root and intermediate CA for agents mTLS (once)
     status:
-      - test -f ./backend/services/core/creds/intermediate-ca.crt
+      - test -f ./backend/core/creds/intermediate-ca.crt
     cmds:
-      - mkdir -p ./backend/services/core/creds
+      - mkdir -p ./backend/core/creds
       - task: :gen-root-ca
       - task: :gen-intermedate-ca
       - task: :copy-root-ca
-      - rm -f ./backend/services/core/creds/intermediate-ca.csr
-      - chmod 600 ./cert-config/root-ca.key ./backend/services/core/creds/intermediate-ca.key
+      - rm -f ./backend/core/creds/intermediate-ca.csr
+      - chmod 600 ./cert-config/root-ca.key ./backend/core/creds/intermediate-ca.key
       - echo "root CA key is ./cert-config/root-ca.key — back it up"
 
   panel:
     internal: true
     run: once
     cmds:
-      - task: :web:install
-      - task: :web:build
+      - task: web:install
+      - task: web:build
 
   assets:
     desc: build web-panel and agent binaries
@@ -206,6 +211,12 @@ tasks:
       - mkdir -p /conf
       - cp {{.NGINX_CONF}} /conf/monit-nginx.conf
 
+  copy-certs:
+    cmds:
+      - mkdir -p /certs/conf
+      - mkdir -p /certs/www
+      - cp ./deploy/certbot/conf/live/{{.DOMAIN}}/ /certs/conf/
+
   prepare-nginx-example:
     desc: prepare example nginx conf
     cmds:
@@ -219,6 +230,7 @@ tasks:
       - task: render-domain
         vars: {SOURCE: ./deploy/nginx/tls.nginx.conf, TARGET: '{{.NGINX_CONF}}'}
       - task: copy-nginx-conf
+      - task: copy-certs
 
   prepare-nginx-cert:
     desc: prepare main nginx conf with tls
@@ -239,6 +251,7 @@ tasks:
     desc: renew Let's Encrypt certs and reload nginx (for cron)
     cmds:
       - '{{.NGINX_COMPOSE}} run --rm certbot renew -q'
+      - task: copy-certs
       - docker exec nginx nginx -s reload
 
   cert:
@@ -250,3 +263,4 @@ tasks:
       - task: prepare-nginx-cert
       - task: nginx-try-up
       - task: certbot
+      - task: copy-certs

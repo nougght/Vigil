@@ -15,7 +15,7 @@ services:
     build:
       # repo root so /pkg is available for the go.mod replace
       context: ..
-      dockerfile: backend/services/core/docker/core.Dockerfile
+      dockerfile: backend/core/docker/core.Dockerfile
       target: run
 
     image: monitoring-core
@@ -29,7 +29,7 @@ services:
       - "8093:8093"
 
     env_file:
-      - ../backend/services/core/.env
+      - ../backend/core/.env
 
     environment:
       POSTGRES_HOST: "timescale"
@@ -49,7 +49,7 @@ services:
     build:
       # repo root so /pkg is available for the go.mod replace
       context: ..
-      dockerfile: backend/services/alerts/docker/alerts.Dockerfile
+      dockerfile: backend/alerts/docker/alerts.Dockerfile
       target: run
 
     image: monitoring-alerts
@@ -59,7 +59,7 @@ services:
 
 
     env_file:
-      - ../backend/services/alerts/.env
+      - ../backend/alerts/.env
 
     environment:
       NATS_URL: "nats:4222"

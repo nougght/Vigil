@@ -12,7 +12,7 @@ includes:
     taskfile: ./deploy/Taskfile.yml
 
 vars:
-  CORE_CREDS: ./backend/services/core/creds
+  CORE_CREDS: ./backend/core/creds
   BACKEND_COMPOSE: docker compose --env-file ./deploy/.env -p monitoring-system -f ./deploy/docker-compose.yaml
   NGINX_COMPOSE: docker compose -p nginx -f ./deploy/nginx-docker-compose.yaml
 
@@ -104,7 +104,7 @@ tasks:
   gen-swag-server:
     desc: generate swagger docs for server
     cmds:
-      - cd backend/services/core && swag init -g cmd/main.go -o api --parseDependency --parseInternal
+      - cd backend/core && swag init -g cmd/main.go -o api --parseDependency --parseInternal
 
 
   build-agent:
@@ -117,7 +117,7 @@ tasks:
   build-server-bin:
     desc: build server binary for current OS, saves in bin/
     cmds:
-      - go build -o bin/server{{exeExt}} ./backend/services/core/cmd/
+      - go build -o bin/server{{exeExt}} ./backend/core/cmd/
 
 
   timescale-up:
@@ -165,7 +165,7 @@ tasks:
   run-server:
     desc: run server locally with go run
     cmds:
-      - cd backend/services/core && go run cmd/main.go
+      - cd backend/core && go run cmd/main.go
 
   gen-root-ca:
     desc: generate self-signed root CA key and cert
@@ -211,9 +211,9 @@ tasks:
       NAME: '{{.NAME}}'
       SERVICE: '{{.SERVICE}}'
     cmds:
-      - cmd: migrate create -ext sql -dir backend/services/core/internal/storage/timescale/migrations -seq ${NAME}
+      - cmd: migrate create -ext sql -dir backend/core/internal/storage/timescale/migrations -seq ${NAME}
         if: '{{eq .SERVICE "core"}}'
-      - cmd: migrate create -ext sql -dir backend/services/${SERVICE}/internal/storage/postgres/migrations -seq ${NAME}
+      - cmd: migrate create -ext sql -dir backend/${SERVICE}/internal/storage/postgres/migrations -seq ${NAME}
         if: '{{not (eq .SERVICE "core")}}'
   migrate-force:
     desc: Force migrate with VERSION=
@@ -223,7 +223,7 @@ tasks:
     env:
       VERSION: '{{.VERSION}}'
     cmds:
-      - migrate -database postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}?sslmode=disable -path backend/services/core/internal/storage/timescale/migrations force ${VERSION}
+      - migrate -database postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}?sslmode=disable -path backend/core/internal/storage/timescale/migrations force ${VERSION}
 
 
   gen-proto:
