@@ -2,13 +2,14 @@
 services:
   nginx:
     image: nginx:alpine
-    container_name: nginx
+    container_name: vigil-nginx
     restart: always
     networks:
       default:
-      proxy:
+      vigil-network:
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - ./certbot/www:/var/www/certbot:ro
       - ./certbot/conf:/etc/letsencrypt:ro
@@ -22,5 +23,5 @@ services:
       - ./certbot/conf:/etc/letsencrypt
     profiles: [tools]
 networks:
-  proxy:
+  vigil-network:
     external: true

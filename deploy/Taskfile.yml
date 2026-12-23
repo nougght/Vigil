@@ -31,7 +31,7 @@ vars:
   DOMAIN: '{{.DOMAIN | default (fromYaml .DEPLOY_SETTINGS).DOMAIN | default "monitoring.nought.ru"}}'
   EMAIL: '{{.EMAIL | default (fromYaml .DEPLOY_SETTINGS).EMAIL | default ""}}'
   CERT: ./deploy/certbot/conf/live/{{.DOMAIN}}/fullchain.pem
-  NGINX_CONF: ./deploy/monit-nginx.conf
+  NGINX_CONF: ./deploy/nginx/monit-nginx.conf
 
 tasks:
   default:
@@ -91,7 +91,7 @@ tasks:
             POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB POSTGRES_HOST POSTGRES_PORT
             POSTGRES_SSL_MODE HTTP_SERVER_PORT
       - task: check-cert-env
-        if: '{{or (eq (toString .PROD) "1") (eq (toString .PROD) "true")}}'
+        if: '{{eq (toString .PROD) "1"}}'
 
   check-file:
     internal: true
@@ -198,45 +198,33 @@ tasks:
       - task: nginx-try-up
 
   nginx-try-up:
-    internal: true
+#    internal: true
     cmds:
       - task: :nginx-up
         vars: {PROD: '1'}
-        if: 'test -z "$(docker ps -q -f name=^/nginx$ -f status=running)"'
-      - docker exec nginx nginx -t
-      - docker exec nginx nginx -s reload
+        if: 'test -z "$(docker ps -q -f name=^/vigil-nginx$ -f status=running)"'
+      - '{{.NGINX_COMPOSE}} exec nginx nginx -t'
+      - '{{.NGINX_COMPOSE}} exec nginx nginx -s reload'
 
-  copy-nginx-conf:
-    cmds:
-      - mkdir -p /conf
-      - cp {{.NGINX_CONF}} /conf/monit-nginx.conf
-
-  copy-certs:
-    cmds:
-      - mkdir -p /certs/conf
-      - mkdir -p /certs/www
-      - cp ./deploy/certbot/conf/live/{{.DOMAIN}}/ /certs/conf/
 
   prepare-nginx-example:
     desc: prepare example nginx conf
     cmds:
       - task: render-domain
         vars: {SOURCE: ./deploy/nginx/example.nginx.conf, TARGET: '{{.NGINX_CONF}}'}
-      - task: copy-nginx-conf
 
   prepare-nginx-tls:
     desc: prepare main nginx conf with tls
     cmds:
       - task: render-domain
-        vars: {SOURCE: ./deploy/nginx/tls.nginx.conf, TARGET: '{{.NGINX_CONF}}'}
-      - task: copy-nginx-conf
-      - task: copy-certs
+        # choose shared or default tls conf depending on PROXY env
+        vars: {SOURCE: './deploy/nginx/{{ternary "tls.shared.nginx.conf" "tls.nginx.conf" (eq (toString .PROXY) "1")}}', TARGET: '{{.NGINX_CONF}}'}
 
   prepare-nginx-cert:
     desc: prepare main nginx conf with tls
     cmds:
-      - cat ./deploy/nginx/cert.nginx.conf > {{.NGINX_CONF}}
-      - task: copy-nginx-conf
+      - task: render-domain
+        vars: {SOURCE: ./deploy/nginx/cert.nginx.conf, TARGET: '{{.NGINX_CONF}}'}
 
   certbot:
     desc: request letsencrypt cert for DOMAIN via certbot, EMAIL= required
@@ -251,8 +239,7 @@ tasks:
     desc: renew Let's Encrypt certs and reload nginx (for cron)
     cmds:
       - '{{.NGINX_COMPOSE}} run --rm certbot renew -q'
-      - task: copy-certs
-      - docker exec nginx nginx -s reload
+      - '{{.NGINX_COMPOSE}} exec nginx nginx -s reload'
 
   cert:
     desc: get Let's Encrypt cert for DOMAIN if missing
@@ -263,4 +250,3 @@ tasks:
       - task: prepare-nginx-cert
       - task: nginx-try-up
       - task: certbot
-      - task: copy-certs

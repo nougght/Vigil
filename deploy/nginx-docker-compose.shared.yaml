@@ -1,0 +1,17 @@
+services:
+  nginx:
+    ports: !override []
+
+    networks:
+      vigil-network:
+      proxy:
+        aliases:
+          - vigil-nginx
+          - monitoring.nought.ru
+
+networks:
+  vigil-network:
+    external: true
+  proxy:
+    name: proxy-net
+    external: true

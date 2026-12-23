@@ -21,7 +21,7 @@ services:
     image: monitoring-core
     networks:
       default:
-      proxy:
+      vigil-network:
 
     ports:
       - "8091:8091"
@@ -55,7 +55,7 @@ services:
     image: monitoring-alerts
     networks:
       default:
-      proxy:
+      vigil-network:
 
 
     env_file:
@@ -87,5 +87,5 @@ volumes:
   nats_data:
 
 networks:
-  proxy:
+  vigil-network:
     external: true

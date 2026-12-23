@@ -14,13 +14,14 @@ includes:
 vars:
   CORE_CREDS: ./backend/core/creds
   BACKEND_COMPOSE: docker compose --env-file ./deploy/.env -p monitoring-system -f ./deploy/docker-compose.yaml
-  NGINX_COMPOSE: docker compose -p nginx -f ./deploy/nginx-docker-compose.yaml
+  NGINX_COMPOSE: docker compose -p  monitoring-system  -f ./deploy/nginx-docker-compose.yaml
+  PROXY_COMPOSE: docker compose -p nginx -f ./deploy/proxy/nginx.proxy.docker-compose.yaml
 
 tasks:
   up:
     desc: start backend and nginx (PROD=1 for VPS, DEBUG=1 for Delve, LOAD=1 for archives, BUILD=0 for existing images)
     vars:
-      IS_PROD: '{{or (eq (toString .PROD) "1") (eq (toString .PROD) "true")}}'
+      IS_PROD: '{{eq (toString .PROD) "1"}}'
     cmds:
       - task: deploy:check-env
       - task: deploy:load
@@ -133,10 +134,10 @@ tasks:
   server-up:
     desc: start server containers (PROD=1 for VPS, LOAD=1 for preloaded images)
     cmds:
-      - docker network inspect proxy >/dev/null 2>&1 || docker network create proxy
+      - docker network inspect vigil-network >/dev/null 2>&1 || docker network create vigil-network
       - >-
         {{.BACKEND_COMPOSE}}
-        {{if or (eq (toString .PROD) "1") (eq (toString .PROD) "true")}}-f ./deploy/docker-compose.prod.yaml{{end}}
+        {{if eq (toString .PROD) "1"}}-f ./deploy/docker-compose.prod.yaml{{end}}
         {{if eq (toString .DEBUG) "1"}}-f ./deploy/docker-compose.debug.yaml{{end}}
         up -d {{if or (eq (toString .LOAD) "1") (eq (toString .BUILD) "0")}}--no-build{{else}}--build{{end}} --remove-orphans
 
@@ -154,8 +155,13 @@ tasks:
   nginx-up:
     desc: start nginx (PROD=1 for VPS)
     cmds:
-      - docker network inspect proxy >/dev/null 2>&1 || docker network create proxy
-      - '{{.NGINX_COMPOSE}}{{if or (eq (toString .PROD) "1") (eq (toString .PROD) "true")}} -f ./deploy/nginx-docker-compose.prod.yaml{{end}} up -d nginx'
+      - docker network inspect vigil-network >/dev/null 2>&1 || docker network create vigil-network
+      - '{{.NGINX_COMPOSE}}{{if eq (toString .PROXY) "1"}} -f ./deploy/nginx-docker-compose.shared.yaml{{end}} up -d nginx'
+
+  proxy-up:
+    desc: start proxy nginx
+    cmds:
+      - '{{.PROXY_COMPOSE}} up -d nginx'
 
   run-agent:
     desc: run agent locally with go run

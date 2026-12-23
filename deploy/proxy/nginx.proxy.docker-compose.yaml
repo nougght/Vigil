@@ -1,0 +1,22 @@
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: proxy-nginx
+    restart: always
+    networks:
+      default:
+      proxy:
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # replace main nginx.conf, not conf.d
+      - ./proxy.nginx.conf:/etc/nginx/nginx.conf:ro
+
+networks:
+  proxy:
+    name: proxy-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24
