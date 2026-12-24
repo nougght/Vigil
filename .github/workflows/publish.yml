@@ -7,13 +7,25 @@ permissions:
   contents: write
 
 jobs:
-  build-core:
+  build-core-and-agent:
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: docker/setup-buildx-action@v3
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+
+      - name: Install Task
+        uses: go-task/setup-task@v2
+
+      - name: build agent
+        run: |
+          task build-agent
 
       - uses: docker/build-push-action@v6
         with:
@@ -31,11 +43,39 @@ jobs:
           path: /tmp/vigil-core.tar
           retention-days: 7
 
-      - name: upload package
+      - name: upload agent windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-windows
+          path: bin/agent.exe
+          if-no-files-found: error
+
+      - name: upload agent linux
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-linux
+          path: bin/agent
+          if-no-files-found: error
+
+
+      - name: upload core package
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload unstable /tmp/vigil-core.tar --clobber
+
+      - name: upload agent win package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload unstable bin/agent.exe --clobber
+
+      - name: upload agent linux package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload unstable bin/agent --clobber
+          
 
   build-alerts:
     runs-on: ubuntu-latest
