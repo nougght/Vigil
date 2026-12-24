@@ -112,8 +112,8 @@ tasks:
     desc: build agent binaries for linux and windows, saves in bin/
     run: once
     cmds:
-      - cd agent && GOOS=linux GOARCH=amd64 go build -o ../bin/agent ./cmd
-      - cd agent && GOOS=windows GOARCH=amd64 go build -o ../bin/agent.exe ./cmd
+      - cd agent && GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../bin/agent ./cmd
+      - cd agent && GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../bin/agent.exe ./cmd
 
   build-server-bin:
     desc: build server binary for current OS, saves in bin/

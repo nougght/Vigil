@@ -23,7 +23,7 @@ FROM golang:1.26-alpine AS dlv
 RUN CGO_ENABLED=0 go install github.com/go-delve/delve/cmd/dlv@v1.27.0
 
 FROM init AS build
-RUN CGO_ENABLED=0 go build -o /build/monit-core ./core/cmd/main.go
+RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /build/monit-core ./core/cmd/main.go
 
 FROM init AS build-debug
 RUN CGO_ENABLED=0 go build -gcflags="all=-N -l" -o /build/monit-core ./core/cmd/main.go

@@ -21,7 +21,7 @@ WORKDIR /build/backend
 
 FROM init AS build
 
-RUN CGO_ENABLED=0 go build -o /build/monit-alerts ./alerts/cmd/main.go
+RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /build/monit-alerts ./alerts/cmd/main.go
 
 
 FROM init AS build-debug
