@@ -22,5 +22,4 @@ WORKDIR /app/server
 COPY --from=build /build/monit-server .
 COPY --from=build /build/server/config.yaml .
 COPY bin/agent.exe /app/bin/agent.exe
-COPY server/creds/root-ca.crt /app/server/creds/root-ca.crt
 ENTRYPOINT ["./monit-server"]
