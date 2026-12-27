@@ -100,7 +100,7 @@ tasks:
   gen-swag-agent:
     desc: generate swagger docs for agent
     cmds:
-      - cd agent && swag init -g cmd/main.go -o api --parseDependency --parseInternal
+      - cd agent && swag init -g cmd/agent/main.go -o api --parseDependency --parseInternal
 
   gen-swag-server:
     desc: generate swagger docs for server
@@ -112,8 +112,8 @@ tasks:
     desc: build agent binaries for linux and windows, saves in bin/
     run: once
     cmds:
-      - cd agent && GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../bin/agent ./cmd
-      - cd agent && GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../bin/agent.exe ./cmd
+      - cd agent && GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../bin/agent ./cmd/agent
+      - cd agent && GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../bin/agent.exe ./cmd/agent
 
   build-server-bin:
     desc: build server binary for current OS, saves in bin/
@@ -166,7 +166,7 @@ tasks:
   run-agent:
     desc: run agent locally with go run
     cmds:
-      - cd agent && go run cmd/main.go
+      - cd agent && go run cmd/agent/main.go
 
   run-server:
     desc: run server locally with go run
