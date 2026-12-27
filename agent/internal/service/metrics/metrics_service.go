@@ -102,20 +102,21 @@ func (m *MetricsService) UpdateMetric(metric model.Metric) {
 	}
 }
 
-func (m *MetricsService) GetSpecs(ctx context.Context) (*model.Specs, error) {
-	m.metricsMu.RLock()
+func (m *MetricsService) GetSpecs(ctx context.Context) (res *model.Specs, err error) {
+	m.specsMu.RLock()
+	res = m.specs
+	m.specsMu.RUnlock()
+
 	if m.specs == nil {
-		m.metricsMu.RUnlock()
 		specs, err := m.refreshSpecsFunc(ctx)
 		if err != nil {
 			return nil, err
 		}
-		m.metricsMu.Lock()
+		m.specsMu.Lock()
 		m.specs = specs
-		m.metricsMu.Unlock()
+		m.specsMu.Unlock()
 	}
-	m.metricsMu.RUnlock()
-	return m.specs, nil
+	return res, nil
 }
 
 func (m *MetricsService) UpdateSpecs(specs *model.Specs) {
