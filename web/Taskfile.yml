@@ -11,6 +11,9 @@ tasks:
   run:
     cmds:
       - npm run dev:web
+  run-agent:
+    cmds:
+      - npm run dev:agent-ui
 
   install:
     desc: install npm dependencies from lock file
@@ -21,3 +24,7 @@ tasks:
     desc: build web-panel into web/web-panel/dist
     cmds:
       - npm run build:web
+
+  build-agent:
+    cmds:
+      - npm run build:agent-ui

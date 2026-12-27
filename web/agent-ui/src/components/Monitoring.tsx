@@ -39,20 +39,29 @@ const Monitoring = ({ specs, metrics }: MonitoringProps) => {
                 </span>
             </div>
             <h2>Disk usage</h2>
-            <div>
+          {specs?.disk && specs.disk.length > 0 && <div>
                 {specs?.disk?.map((disk) => {
+                    const used = metrics?.diskUsage?.[disk.device ?? ""];
+                    const total = disk.total;
+                    const percent = used != null && total != null && total > 0
+                      ? Math.round((used / total) * 100)
+                      : null;
+
+                    const usageGB = convertBytesToGB(metrics?.diskUsage?.[disk.device ?? ""] ?? 0).toFixed(2)
+                    const totalGB = convertBytesToGB(disk.total ?? 0).toFixed(2)
                     return (
                         <div key={disk.device}>
                             <p>
-                                {disk.device}: {convertBytesToGB(metrics?.diskUsage?.[disk.device ?? ""] ?? 0).toFixed(2)} /
-                                {convertBytesToGB(disk.total ?? 0).toFixed(2)} GB <span style={{ color: getGradientColor(["#4cd485", "#e0cb51", "#d44c4c"], Math.round((metrics?.diskUsage?.[disk.device ?? ""] ?? 0) / (disk.total ?? 0) * 100)) }}>
-                                    ({Math.round((metrics?.diskUsage?.[disk.device ?? ""] ?? 0) / (disk.total ?? 0) * 100)}%)
+                                {disk.device}: {usageGB} /
+                                {totalGB} GB
+                                <span style={{ color: percent == null ? undefined : getGradientColor(["#4cd485", "#e0cb51", "#d44c4c"], percent) }}>
+                                    { percent === null ? "-" : ` (${percent}%)` }
                                 </span>
                             </p>
                         </div>
                     )
                 })}
-            </div>
+            </div>}
             <h2>Net usage</h2>
             <div>
                 Up: {metrics?.uploadMbps?.toFixed(2) ?? "0"} | Down: {metrics?.downloadMbps?.toFixed(2) ?? "0"} Mbit/s

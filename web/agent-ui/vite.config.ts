@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     outDir: '../../agent/static/files',
+    emptyOutDir: true,
     assetsDir: 'assets',
     sourcemap: "hidden",
   },
