@@ -1,8 +1,9 @@
 package model
 
-type ArgInfo struct {
+type ArgInfo[T any] struct {
 	Name         string
-	DefaultValue string
+	Short        string
+	DefaultValue T
 	Description  string
 	Required     bool
 }

@@ -16,6 +16,7 @@ bin/*
 # *.cnf
 *.srl
 *.csr
+*.syso
 
 .dev.docs.md
 

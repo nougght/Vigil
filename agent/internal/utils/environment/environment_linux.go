@@ -45,7 +45,7 @@ func check(ctx context.Context) (res *CheckUp, err error) {
 	}
 
 	// if X display available, may work legacy XEmbed tray
-	if util.UnPtr(res.TrayAvailable) == false && util.UnPtr(res.DisplayServer) == DisplayServerX {
+	if !util.UnPtr(res.TrayAvailable) && util.UnPtr(res.DisplayServer) == DisplayServerX {
 		res.TrayAvailable = &displayAvailable
 	}
 
@@ -54,7 +54,7 @@ func check(ctx context.Context) (res *CheckUp, err error) {
 
 func checkDisplay(ctx context.Context) (available bool, displayServer string, err error) {
 	displayServer = ""
-	waylandDisplay := os.Getenv("DISPLAY_WAYLAND")
+	waylandDisplay := os.Getenv("WAYLAND_DISPLAY")
 	if waylandDisplay != "" {
 		log.Printf("Wayland display from env: %s", waylandDisplay)
 		displayServer = DisplayServerWayland
@@ -67,7 +67,7 @@ func checkDisplay(ctx context.Context) (available bool, displayServer string, er
 
 	xDisplay := os.Getenv("DISPLAY")
 	if xDisplay != "" {
-		log.Printf("X display from env: %s", waylandDisplay)
+		log.Printf("X display from env: %s", xDisplay)
 		displayServer = DisplayServerX
 		available := checkX(xDisplay)
 		if available {
@@ -95,7 +95,7 @@ func checkWayland(ctx context.Context, display string) bool {
 		log.Printf("failed dial wayland socket: %v", err)
 		return false
 	}
-	conn.Close()
+	_ = conn.Close()
 	return true
 }
 
@@ -115,7 +115,9 @@ func listDBusNames() ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to session bus: %v", err)
 	}
-	defer conn.Close()
+	defer func() {
+		_ = conn.Close()
+	}()
 
 	var names []string
 	err = conn.BusObject().Call("org.freedesktop.DBus.ListNames", 0).

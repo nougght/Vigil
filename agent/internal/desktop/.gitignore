@@ -1,0 +1,6 @@
+.task
+.wails
+bin
+frontend/dist
+frontend/node_modules
+build/ios/xcode/wails-path.env

@@ -25,8 +25,19 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libglib2.0-dev libgtk-4-dev libwebkitgtk-6.0-dev
+
       - name: Install Task
         uses: go-task/setup-task@v2
+
+      - name: Setup golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.13
+          install-only: true
 
       - name: Copy env template
         run: |
@@ -43,6 +54,11 @@ jobs:
       - name: Copy env template
         run: |
           cp deploy/.env.example deploy/.env
+
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libglib2.0-dev libgtk-4-dev libwebkitgtk-6.0-dev
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -67,6 +83,14 @@ jobs:
 
       - name: Install Task
         uses: go-task/setup-task@v2
+
+      - name: Install deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libglib2.0-dev libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Install Wails
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
       
       - name: build agent
         run: |

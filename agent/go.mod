@@ -12,6 +12,7 @@ require (
 	github.com/nougght/monitoring-system/gen v0.0.0-00010101000000-000000000000
 	github.com/nougght/monitoring-system/pkg v0.0.0-00010101000000-000000000000
 	github.com/shirou/gopsutil/v4 v4.26.6
+	github.com/wailsapp/wails/v3 v3.2.0
 	google.golang.org/protobuf v1.36.12
 )
 
@@ -21,6 +22,7 @@ require (
 	github.com/bytedance/sonic v1.15.2 // indirect
 	github.com/bytedance/sonic/loader v0.5.1 // indirect
 	github.com/cloudwego/base64x v0.1.7 // indirect
+	github.com/coder/websocket v1.8.14 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
 	github.com/gen2brain/shm v0.1.0 // indirect
@@ -61,6 +63,7 @@ require (
 	golang.org/x/mod v0.41.0 // indirect
 	golang.org/x/net v0.60.0 // indirect
 	golang.org/x/sync v0.23.0 // indirect
+	golang.org/x/term v0.46.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	golang.org/x/tools v0.49.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260706201446-f0a921348800 // indirect

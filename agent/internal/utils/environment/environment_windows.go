@@ -56,7 +56,7 @@ func isInteractiveSession() bool {
 
 	var needed uint32
 	// get buffer size
-	procGetUserObjectInformation.Call(hwinsta, uoiName, 0, 0, uintptr(unsafe.Pointer(&needed)))
+	_, _, _ = procGetUserObjectInformation.Call(hwinsta, uoiName, 0, 0, uintptr(unsafe.Pointer(&needed)))
 	if needed == 0 {
 		return false
 	}

@@ -3,7 +3,7 @@ package agent_model
 var (
 	AgentFilePaths = map[string]string{
 		"agent.exe":    "../bin/agent.exe",
-		"creds/ca.crt": "creds/root-ca.crt",
+		"creds/ca.crt": "/etc/monit-server/creds/root-ca.crt",
 	}
 )
 

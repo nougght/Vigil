@@ -10,6 +10,7 @@ includes:
     dir: ./web
   deploy:
     taskfile: ./deploy/Taskfile.yml
+  agent-desktop: ./agent/internal/desktop/Taskfile.yml
 
 vars:
   CORE_CREDS: ./backend/core/creds
@@ -82,20 +83,26 @@ tasks:
   lint-agent:
     desc: lint agent
     cmds:
-      - docker run -t --rm -v .:/app -w /app/agent golangci/golangci-lint:v2.12.2
-        golangci-lint run --no-config -E govet,staticcheck
+      - cmd: docker run -t --rm -v .:/app -w /app/agent golangci/golangci-lint:v2.12.2
+             golangci-lint run --no-config -E govet,staticcheck
+        if: '{{eq (toString .LINT_DOCKER) "1"}}'
+      - cmd: golangci-lint run --no-config -E govet,staticcheck agent/...
 
   lint-backend:
     desc: lint backend
     cmds:
-      - docker run -t --rm -v .:/app -w /app/backend golangci/golangci-lint:v2.12.2
-        golangci-lint run --no-config -E govet,staticcheck
+      - cmd: docker run -t --rm -v .:/app -w /app/backend golangci/golangci-lint:v2.12.2
+             golangci-lint run --no-config -E govet,staticcheck
+        if: '{{eq (toString .LINT_DOCKER) "1"}}'
+      - cmd: golangci-lint run --no-config -E govet,staticcheck backend/...
 
   lint-pkg:
     desc: lint go shared files
     cmds:
-      - docker run -t --rm -v .:/app -w /app/pkg golangci/golangci-lint:v2.12.2
-        golangci-lint run --no-config -E govet,staticcheck
+      - cmd: docker run -t --rm -v .:/app -w /app/pkg golangci/golangci-lint:v2.12.2
+             golangci-lint run --no-config -E govet,staticcheck
+        if: '{{eq (toString .LINT_DOCKER) "1"}}'
+      - cmd: golangci-lint run --no-config -E govet,staticcheck pkg/...
 
   gen-swag-agent:
     desc: generate swagger docs for agent
@@ -112,8 +119,35 @@ tasks:
     desc: build agent binaries for linux and windows, saves in bin/
     run: once
     cmds:
-      - cd agent && GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../bin/agent ./cmd/agent
+      - task: prepare-agent-desktop
+
+      - cd agent && GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../bin/agent -tags purego ./cmd/agent
       - cd agent && GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../bin/agent.exe ./cmd/agent
+
+      - cmd: powershell Remove-item agent/cmd/agent/*.syso
+        platforms: [windows]
+      - cmd: rm -f agent/cmd/agent/*.syso
+        platforms: [linux, darwin]
+
+  download-agent:
+    cmds:
+      - cmd: curl -fL 
+          https://github.com/nougght/Vigil/releases/download/unstable/agent 
+          -o bin/agent
+        platforms: [linux, darwin]
+      - cmd: curl -fL 
+          https://github.com/nougght/Vigil/releases/download/unstable/agent.exe 
+          -o bin/agent.exe
+        platforms: [linux, darwin]
+
+  prepare-agent-desktop:
+    run: once
+    cmds:
+      - task: agent-desktop:common:generate:icons
+
+      - task: agent-desktop:windows:generate:syso
+        vars:
+          ARCH: amd64
 
   build-server-bin:
     desc: build server binary for current OS, saves in bin/
@@ -145,7 +179,7 @@ tasks:
     desc: build and start server containers in debug mode
     cmds:
       - task: server-up
-        vars: {DEBUG: '1'}
+        vars: { DEBUG: '1' }
 
   server-down:
     desc: stop and remove server containers

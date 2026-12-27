@@ -9,27 +9,46 @@ import (
 	"github.com/spf13/cobra"
 )
 
+type args struct {
+	setupConfigPath *string
+	enableDesktop   *bool
+}
+
 var rootArgs = struct {
-	setupConfig model.ArgInfo
+	setupConfig model.ArgInfo[string]
+	desktop     model.ArgInfo[bool]
 }{
-	setupConfig: model.ArgInfo{
+	setupConfig: model.ArgInfo[string]{
 		Name:         "setupconfig",
+		Short:        "c",
 		DefaultValue: "",
 		Description:  "agent setup config path",
 		Required:     true,
 	},
+	desktop: model.ArgInfo[bool]{
+		Name:         "desktop",
+		Short:        "d",
+		DefaultValue: false,
+		Description:  "enable agent desktop app",
+		Required:     false,
+	},
 }
 
 type CLI struct {
-	rootCmd         *cobra.Command
-	setupConfigPath *string
+	rootCmd *cobra.Command
+	args    args
 }
 
 func New() *CLI {
-	cli := &CLI{setupConfigPath: new(string)}
+	cli := &CLI{
+		args: args{
+			setupConfigPath: new(string),
+			enableDesktop:   new(bool),
+		},
+	}
 	cli.rootCmd = cli.newRootCmd()
-	cli.rootCmd.AddCommand(newRunCmd(cli.setupConfigPath))
-	cli.rootCmd.AddCommand(newEnrollCmd(cli.setupConfigPath))
+	cli.rootCmd.AddCommand(newRunCmd(&cli.args))
+	cli.rootCmd.AddCommand(newEnrollCmd(&cli.args))
 	return cli
 }
 
@@ -46,16 +65,29 @@ func (c *CLI) newRootCmd() *cobra.Command {
 		Use:   "agent",
 		Short: "Monitoring agent",
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			if *c.setupConfigPath == rootArgs.setupConfig.DefaultValue {
+			if *c.args.setupConfigPath == rootArgs.setupConfig.DefaultValue {
 				log.Println("setup config flag not set")
 			}
-			// TODO: auto resolve config path
+
 			return nil
 		},
 	}
-	rootCmd.PersistentFlags().StringVar(c.setupConfigPath,
+
+	rootCmd.PersistentFlags().StringVarP(
+		c.args.setupConfigPath,
 		rootArgs.setupConfig.Name,
+		rootArgs.setupConfig.Short,
 		rootArgs.setupConfig.DefaultValue,
-		rootArgs.setupConfig.Description)
+		rootArgs.setupConfig.Description,
+	)
+
+	rootCmd.PersistentFlags().BoolVarP(
+		c.args.enableDesktop,
+		rootArgs.desktop.Name,
+		rootArgs.desktop.Short,
+		rootArgs.desktop.DefaultValue,
+		rootArgs.desktop.Description,
+	)
+
 	return rootCmd
 }

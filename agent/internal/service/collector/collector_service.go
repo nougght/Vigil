@@ -424,10 +424,15 @@ func getSpecifications(ctx context.Context) (*model.Specs, error) {
 		Total:              virtual.Total,
 		PhysicalMemoryList: physicalMemoryList,
 	}
-	return &model.Specs{
+
+	res := &model.Specs{
 		Host:   hostSpecs,
-		CPU:    cpuSpecs[0],
 		Disk:   diskSpecsList,
 		Memory: memorySpecs,
-	}, nil
+	}
+	if len(cpuSpecs) > 0 {
+		res.CPU = cpuSpecs[0]
+	}
+
+	return res, nil
 }

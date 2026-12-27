@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=My Product
+Comment=A desktop application
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/agent
+Terminal=false
+Type=Application
+Icon=agent
+Categories=Utility;
+StartupWMClass=agent
+
+ 

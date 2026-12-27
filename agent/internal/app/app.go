@@ -2,18 +2,18 @@ package app
 
 import (
 	"agent/internal/config"
+	desktopapp "agent/internal/desktop"
 	grpc_client "agent/internal/grpc/agent_client"
 	"agent/internal/localserver/handler"
 	ws "agent/internal/localserver/websocket"
 	"agent/internal/service"
+	"agent/internal/utils/environment"
 	"agent/static"
 	"context"
 	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -24,22 +24,20 @@ import (
 	"google.golang.org/grpc/credentials"
 )
 
-func RunAgent(setupConfig *config.SetupConfig) error {
+func RunAgent(ctx context.Context, setupConfig *config.SetupConfig, envInfo *environment.CheckUp) error {
 	cfg, err := config.LoadConfig("config.yaml")
 	if err != nil {
 		return err
 	}
-	rootCtx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer cancel()
 
 	service, err := service.GetServices(setupConfig, cfg)
 	if err != nil {
 		return fmt.Errorf("failed to setup services: %w", err)
 	}
-	service.StartServices(rootCtx)
+	service.StartServices(ctx)
 
 	h := handler.NewHandler(service.GetCoreService(), service.GetMetricsService())
-	wsHandler := ws.NewWsHandler(service.GetMetricsService(), rootCtx)
+	wsHandler := ws.NewWsHandler(service.GetMetricsService(), ctx)
 
 	r := gin.Default()
 	r.Use(cors.New(cors.Config{
@@ -91,7 +89,7 @@ func RunAgent(setupConfig *config.SetupConfig) error {
 
 	service.GetMetricsService().SetSender(grpcAgentClient)
 
-	grpcCtx, cancel := context.WithCancel(rootCtx)
+	grpcCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	go func() {
@@ -112,7 +110,7 @@ func RunAgent(setupConfig *config.SetupConfig) error {
 	shutdownChan := make(chan error)
 	go func() {
 		defer close(shutdownChan)
-		<-rootCtx.Done()
+		<-ctx.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		err := server.Shutdown(ctx)
@@ -133,4 +131,14 @@ func RunAgent(setupConfig *config.SetupConfig) error {
 	}
 	log.Println("http server stopped")
 	return nil
+}
+
+func RunDesktop(ctx context.Context) {
+	desktop := desktopapp.New(&static.StaticFiles)
+
+	go func() {
+		<-ctx.Done()
+		desktop.Shutdown()
+	}()
+	desktop.Run()
 }
