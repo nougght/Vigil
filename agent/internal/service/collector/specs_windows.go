@@ -6,9 +6,22 @@ import (
 	"agent/internal/model"
 	windows "agent/internal/model/windows"
 	"agent/internal/utils"
+	"runtime"
 
 	"github.com/yusufpapurcu/wmi"
 )
+
+// run WMI on another OS thread to avoid COM apartment conflicts with callers.
+func queryWMI(query func() error) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	result := make(chan error, 1)
+	go func() {
+		result <- query()
+	}()
+	return <-result
+}
 
 func convertWinPhysicalMemoryInfo(m windows.WinPhysicalMemory) model.PhysicalMemoryInfo {
 	return model.PhysicalMemoryInfo{
@@ -29,7 +42,9 @@ func convertWinPhysicalMemoryInfo(m windows.WinPhysicalMemory) model.PhysicalMem
 
 func GetMemoryDetails() ([]model.PhysicalMemoryInfo, error) {
 	var detailsList []windows.WinPhysicalMemory
-	err := wmi.Query("SELECT * FROM Win32_PhysicalMemory", &detailsList)
+	err := queryWMI(func() error {
+		return wmi.Query("SELECT * FROM Win32_PhysicalMemory", &detailsList)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +78,9 @@ func convertWinProcessorInfo(m windows.WinProcessor) model.CpuSpecs {
 
 func GetProcessorDetails() ([]model.CpuSpecs, error) {
 	var detailsList []windows.WinProcessor
-	err := wmi.Query("SELECT * FROM Win32_Processor", &detailsList)
+	err := queryWMI(func() error {
+		return wmi.Query("SELECT * FROM Win32_Processor", &detailsList)
+	})
 	if err != nil {
 		return nil, err
 	}

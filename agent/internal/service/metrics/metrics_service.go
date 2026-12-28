@@ -107,15 +107,17 @@ func (m *MetricsService) GetSpecs(ctx context.Context) (res *model.Specs, err er
 	res = m.specs
 	m.specsMu.RUnlock()
 
-	if m.specs == nil {
-		specs, err := m.refreshSpecsFunc(ctx)
-		if err != nil {
-			return nil, err
-		}
-		m.specsMu.Lock()
-		m.specs = specs
-		m.specsMu.Unlock()
+	if res != nil {
+		return res, nil
 	}
+
+	res, err = m.refreshSpecsFunc(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m.specsMu.Lock()
+	m.specs = res
+	m.specsMu.Unlock()
 	return res, nil
 }
 

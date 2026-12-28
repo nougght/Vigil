@@ -8,3 +8,36 @@
 Для того, чтобы не дублировать одни и те же компоненты интерфейса, он должен быть переиспользовать общий typescript код.
 Обычный локальный веб сайт не подходит, т.к. не дает возможности реализовать перечисленные выше требования.
 
+
+## Режимы запуска
+### Запуск по клику 
+По умолчанию Cobra завершает программу при запуске по клику с ошибкой:
+```text
+This is a command line tool.
+
+You need to open cmd.exe and run it from there.
+```
+Чтобы это выключить нужно задать:
+```cobra.MousetrapHelpText = ""```
+
+## Ошибки и баги
+### Wails runMainLoop panic
+
+```text
+panic: invokeRequired for runMainLoop, the mainloop must be running on the same OSThread as the mainThreadWindow has been created on
+```
+
+Для собственной проверки можно использовать условие:
+```go
+if len(os.Args) == 1 && mousetrap.StartedByExplorer() {
+    c.rootCmd.SetArgs([]string{"desktop"})
+}
+```
+
+#### Причина
+На Windows Wails создаёт скрытое служебное окно, запоминает ID его потока, а при входе в runMainLoop сравнивает его с текущим. Если между этими вызовами Go перенёс горутину на другой поток, вызывается эта паника.
+Т.е. создание окна и запуск должны выполняться на одном потоке.
+
+#### Решение
+Закрепление потока в горутине runtime.LockOSThread() убирает эту панику. Но Wails требует наличия режима COM STA и обработки сообщений Windows. 
+Поэтому лучше всего запускать в основном потоке(wails сам вызывает runtime.LockOSThread())

@@ -4,15 +4,27 @@ import (
 	"agent/internal/config"
 	"agent/internal/service/agentcore"
 	"fmt"
+	"log"
 
 	"github.com/nougght/monitoring-system/pkg/cert_store"
 	"github.com/spf13/cobra"
 )
 
+const (
+	commandNameEnroll = "enroll"
+)
+
 func newEnrollCmd(a *args) *cobra.Command {
 	var runCmd = &cobra.Command{
-		Use:   "enroll",
+		Use:   commandNameEnroll,
 		Short: "enroll monitoring agent",
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if *a.setupConfigPath == flags.setupConfig.DefaultValue {
+				log.Println("setup config flag not set")
+			}
+
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if a.setupConfigPath == nil {
 				return fmt.Errorf("enroll command didn't get receive setup config path")

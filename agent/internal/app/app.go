@@ -133,12 +133,14 @@ func RunAgent(ctx context.Context, setupConfig *config.SetupConfig, envInfo *env
 	return nil
 }
 
-func RunDesktop(ctx context.Context) {
+// RunDesktop runs agent desktop app and .
+// Recommended to call in main goroutine, otherwise may work unstable
+func RunDesktop(ctx context.Context) error {
 	desktop := desktopapp.New(&static.StaticFiles)
 
 	go func() {
 		<-ctx.Done()
 		desktop.Shutdown()
 	}()
-	desktop.Run()
+	return desktop.Run()
 }

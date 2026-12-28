@@ -6,7 +6,7 @@ import (
 	"agent/static"
 	"embed"
 	"errors"
-	"log"
+	"fmt"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -74,11 +74,12 @@ func New(assets *embed.FS) *App {
 	return app
 }
 
-func (a *App) Run() {
+func (a *App) Run() error {
 	err := a.wailsApp.Run()
 	if err != nil {
-		log.Panic(err)
+		return fmt.Errorf("failed run wails app: %w", err)
 	}
+	return nil
 }
 
 func (a *App) Shutdown() {

@@ -10,16 +10,26 @@ import (
 	"log"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/nougght/monitoring-system/pkg/util"
 	"github.com/spf13/cobra"
 )
 
+const (
+	commandNameRun = "run"
+)
+
 func newRunCmd(a *args) *cobra.Command {
 	var runCmd = &cobra.Command{
-		Use:   "run",
+		Use:   commandNameRun,
 		Short: "run monitoring agent",
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if *a.setupConfigPath == flags.setupConfig.DefaultValue {
+				log.Println("setup config flag not set")
+			}
+
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if a.setupConfigPath == nil {
 				return fmt.Errorf("run command didn't get receive setup config path")
@@ -58,11 +68,24 @@ func setupAndRun(cfg *config.SetupConfig, a *args) error {
 				"Not use --desktop(-d) or disable it manually --desktop=false to run without GUI")
 		}
 
-		go func() {
-			time.Sleep(300 * time.Millisecond)
-			log.Println("starting desktop app")
-			app.RunDesktop(rootCtx)
-		}()
+		_, err := runCommandInProcess(rootCtx, commandNameDesktop)
+		if err != nil {
+			return fmt.Errorf("failed to run desktop app process: %w", err)
+		}
+
+		//go func() {
+		//	// Wails requires running on single OS thread
+		//	runtime.LockOSThread()
+		//	defer runtime.UnlockOSThread()
+		//
+		//	r, _, _ := w32.Ole32CoInitializeEx.Call(0, uintptr(w32.COINIT_APARTMENTTHREADED))
+		//	if int(r) < 0 {
+		//		log.Printf("Warning: CoInitializeEx call failed: E=%08x", r)
+		//	}
+		//	time.Sleep(300 * time.Millisecond)
+		//	log.Println("starting desktop app")
+		//	app.RunDesktop(rootCtx)
+		//}()
 	}
 
 	if err := app.RunAgent(rootCtx, cfg, envInfo); err != nil {

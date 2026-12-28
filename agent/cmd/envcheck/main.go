@@ -18,4 +18,5 @@ func main() {
 	}
 
 	envCheckResult.Print()
+
 }

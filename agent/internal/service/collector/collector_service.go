@@ -4,6 +4,7 @@ import (
 	"agent/internal/config"
 	"agent/internal/model"
 	"context"
+	"fmt"
 	"log"
 	"sync"
 	"sync/atomic"
@@ -364,7 +365,7 @@ func getSpecifications(ctx context.Context) (*model.Specs, error) {
 	log.Printf("virtual memory: %v", virtual)
 	physicalMemoryList, err := GetMemoryDetails()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to get physical memory details: %w", err)
 	}
 	log.Printf("physical memory: %v", physicalMemoryList)
 	// swap, err := mem.SwapMemory()
@@ -417,7 +418,7 @@ func getSpecifications(ctx context.Context) (*model.Specs, error) {
 
 	cpuSpecs, err := GetProcessorDetails()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to get processor details: %w", err)
 	}
 
 	memorySpecs := model.MemorySpecs{
